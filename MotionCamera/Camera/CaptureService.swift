@@ -294,12 +294,8 @@ final class CaptureService: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
                         state.lastEvent = Date()
                     }
                     if settings.recordVideo, recorder == nil {
-                        do {
-                            try checkDiskSpace()
-                            recorder = try ClipRecorder(firstSample: sample, directory: directory,
-                                settings: self.output.recommendedVideoSettings(forVideoCodecType: .h264, assetWriterOutputFileType: .mov))
-                            state.recording = true
-                        } catch { fail(error); return }
+                        do { try beginRecording(sample) }
+                        catch { fail(error); return }
                     }
                 }
                 updateAnalysisStatus(reading)
@@ -310,6 +306,12 @@ final class CaptureService: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             if time - lastMotionTime >= settings.quietSeconds { eventOpen = false }
             emit()
         }
+        // After a length-limited segment, continue the same event on the very
+        // next frame, including its quiet tail. Do not wait for a new trigger.
+        if recorder == nil && eventOpen && settings.recordVideo && time - lastMotionTime < settings.quietSeconds {
+            do { try beginRecording(sample); emit() }
+            catch { fail(error); return }
+        }
         if let recorder {
             do {
                 if time - lastDiskCheck >= 2 { try checkDiskSpace(); lastDiskCheck = time }
@@ -319,6 +321,15 @@ final class CaptureService: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
                 }
             } catch { fail(error) }
         }
+    }
+
+    private func beginRecording(_ sample: CMSampleBuffer) throws {
+        try checkDiskSpace()
+        recorder = try ClipRecorder(firstSample: sample, directory: directory,
+            settings: output.recommendedVideoSettings(forVideoCodecType: .h264, assetWriterOutputFileType: .mov))
+        state.recording = true
+        state.status = "Recording"
+        state.detail = "Saving original camera video. Stops after \(Int(settings.quietSeconds)) seconds without motion."
     }
 
     private func updateAnalysisStatus(_ reading: MotionReading) {

@@ -51,6 +51,14 @@ struct RecordingSmoke {
         return result!
     }
 
+    static func finishBlocking(_ recorder: ClipRecorder) throws -> URL {
+        let done = DispatchSemaphore(value: 0)
+        var result: Result<URL, Error>?
+        recorder.finish { result = $0; done.signal() }
+        try require(done.wait(timeout: .now() + 15) == .success, "Encoder finalization timed out")
+        return try result!.get()
+    }
+
     static func main() async throws {
         let files = FileManager.default
         let directory = files.temporaryDirectory.appendingPathComponent("MotionCamera-smoke-\(UUID().uuidString)")
@@ -63,15 +71,12 @@ struct RecordingSmoke {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         // Wait off the main executor so AVFoundation completion work can run freely.
-        let url = try await Task.detached { () throws -> URL in
-            let done = DispatchSemaphore(value: 0)
-            var result: Result<URL, Error>?
-            recorder.finish { result = $0; done.signal() }
-            try require(done.wait(timeout: .now() + 15) == .success, "Encoder finalization timed out")
-            return try result!.get()
-        }.value
+        let url = try await Task.detached { try finishBlocking(recorder) }.value
         let visible = try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
-        try require(visible == [url] && url.pathExtension == "mov", "Finalized clip is missing or pending media leaked")
+        let expectedPath = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let visiblePaths = visible.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
+        try require(visible.count == 1 && visiblePaths == [expectedPath] && url.pathExtension == "mov",
+            "Finalized clip is missing or pending media leaked; expected \(expectedPath), found \(visiblePaths)")
         let pending = try files.contentsOfDirectory(atPath: directory.appendingPathComponent(".pending").path)
         try require(pending.isEmpty, "Pending file was not removed after finalization")
         let asset = AVURLAsset(url: url)

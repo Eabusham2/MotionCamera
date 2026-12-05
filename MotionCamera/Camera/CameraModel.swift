@@ -160,7 +160,8 @@ final class CameraModel: ObservableObject {
     }
 
     func deleteClip(_ clip: Clip) {
-        guard clip.url.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL else { return }
+        guard clip.url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path ==
+                directory.resolvingSymlinksInPath().standardizedFileURL.path else { return }
         do {
             try FileManager.default.removeItem(at: clip.url)
             refreshClips()
