@@ -1,0 +1,99 @@
+name: Build and release unsigned IPA
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional stable release tag, for example v1.0.0. Leave empty to build only.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: motion-camera-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test motion filtering, build and verify unsigned IPA
+        env:
+          MOTION_CAMERA_RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+        run: bash scripts/build-unsigned.sh
+
+      - name: Upload IPA and checksum
+        uses: actions/upload-artifact@v6
+        with:
+          name: MotionCamera-unsigned
+          path: |
+            dist/MotionCamera-unsigned.ipa
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish release
+        if: github.ref_type == 'tag' || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          tag="${REQUESTED_TAG:-$GITHUB_REF_NAME}"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'Release tags must use vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          fi
+          if git rev-parse --verify "refs/tags/$tag" >/dev/null 2>&1; then
+            test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
+          fi
+          cat > build/release-notes.md <<'NOTES'
+          ## Motion Camera
+
+          Simple local camera motion monitoring without AI, object recognition, or separate motion detectors.
+
+          - Select any built-in camera, or an external camera exposed by the operating system.
+          - Grain suppression, brightness compensation, minimum moving area and sustained-motion confirmation.
+          - Automatic silent video clips, local playback, sharing and optional Save to Photos.
+          - Foreground monitoring with a visible camera preview and an Arm/Disarm control.
+
+          **Download `MotionCamera-unsigned.ipa`.** It is an unsigned arm64 build for iPhone and iPad on iOS/iPadOS 17 or later. Sign it with your own Apple identity using a compatible sideloading tool before installation. `SHA256SUMS.txt` verifies the download.
+
+          USB webcam support depends on Apple exposing the camera; Apple documents UVC support on USB-C iPads, not arbitrary USB cameras on iPhone. No network/IP camera protocol is included. Clips have no microphone audio. Keep the app open and the camera still. Filtering reduces false triggers; it cannot guarantee none in every scene.
+
+          The release workflow verifies compilation, deterministic motion-filter checks and IPA structure. Physical iPhone/iPad camera behavior requires device testing.
+          NOTES
+          printf '\nSource commit: `%s`\n' "$GITHUB_SHA" >> build/release-notes.md
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/MotionCamera-unsigned.ipa dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$tag" --draft --target "$GITHUB_SHA" \
+              --title "Motion Camera $tag" --notes-file build/release-notes.md \
+              dist/MotionCamera-unsigned.ipa dist/SHA256SUMS.txt
+          fi
+          gh release edit "$tag" --draft=false --prerelease=false --latest --notes-file build/release-notes.md
+
+      - name: Preserve build log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: build-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7
