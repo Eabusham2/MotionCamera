@@ -38,7 +38,7 @@ For the same unsigned package produced by CI, run on macOS with Xcode selected:
 bash scripts/build-unsigned.sh
 ```
 
-The script runs the focused deterministic motion checks, compiles the actual Release app for arm64 iOS, and verifies the unsigned bundle and IPA. Outputs are `dist/MotionCamera-unsigned.ipa` and `dist/SHA256SUMS.txt`.
+The script runs the focused deterministic motion checks and a synthetic-frame video recording/playback check, compiles the actual Release app for arm64 iOS, and verifies the unsigned bundle and IPA. Outputs are `dist/MotionCamera-unsigned.ipa` and `dist/SHA256SUMS.txt`.
 
 The single GitHub Actions workflow builds on `main` pushes, version tags, and manual runs. A `vMAJOR.MINOR.PATCH` tag publishes a normal release after all checks pass. A manual run can also publish the tested commit by providing a release tag. Build numbers use the workflow run number. No Apple signing secrets are needed.
 

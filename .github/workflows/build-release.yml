@@ -77,7 +77,7 @@ jobs:
 
           USB webcam support depends on Apple exposing the camera; Apple documents UVC support on USB-C iPads, not arbitrary USB cameras on iPhone. No network/IP camera protocol is included. Clips have no microphone audio. Keep the app open and the camera still. Filtering reduces false triggers; it cannot guarantee none in every scene.
 
-          The release workflow verifies compilation, deterministic motion-filter checks and IPA structure. Physical iPhone/iPad camera behavior requires device testing.
+          The release workflow verifies compilation, deterministic motion-filter checks, synthetic-frame video recording/playback and IPA structure. Physical iPhone/iPad camera behavior requires device testing.
           NOTES
           printf '\nSource commit: `%s`\n' "$GITHUB_SHA" >> build/release-notes.md
           if gh release view "$tag" >/dev/null 2>&1; then

@@ -6,6 +6,8 @@ mkdir -p build dist
 xcodebuild -version
 xcrun swiftc -swift-version 5 MotionCamera/Core/MotionAnalyzer.swift Tests/main.swift -o build/motion-checks
 build/motion-checks
+xcrun swiftc -parse-as-library -swift-version 5 -target "$(uname -m)-apple-macosx13.0" MotionCamera/Camera/FrameSampler.swift MotionCamera/Camera/ClipRecorder.swift Tests/RecordingSmoke.swift -o build/recording-smoke
+build/recording-smoke
 
 marketing_version=1.0.0
 if [[ -n "${MOTION_CAMERA_RELEASE_TAG:-}" ]]; then
@@ -31,7 +33,7 @@ app='build/DerivedData/Build/Products/Release-iphoneos/MotionCamera.app'
 test -f "$app/MotionCamera"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = 'com.eyad.MotionCamera'
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleSupportedPlatforms:0' "$app/Info.plist")" = 'iPhoneOS'
-xcrun lipo -verify_arch arm64 "$app/MotionCamera"
+xcrun lipo "$app/MotionCamera" -verify_arch arm64
 if codesign -d "$app" >/dev/null 2>&1; then
   echo 'Expected an unsigned application, but the build has a code signature.' >&2
   exit 1
